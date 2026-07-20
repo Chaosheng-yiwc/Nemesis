@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nitrogen-rich Energetic Materials Information Database (Nemesis)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <style>
+        #data-table td {
+            font-size: 1.2rem;
+        }
+        .animate-hover {
+            transition: all 0.3s ease;
+        }
+        .animate-hover:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        .author-info {
+            text-align: center;
+            font-size: 0.9rem;
+            color: #4b5563;
+            margin-top: 10px;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+        .author-info a {
+            color: #1d4ed8;
+            text-decoration: none;
+        }
+        .author-info a:hover {
+            color: #1e3a8a;
+            text-decoration: underline;
+        }
+        .toggle-author-info {
+            background: none;
+            border: none;
+            color: #1d4ed8;
+            cursor: pointer;
+            font-size: 0.9rem;
+            text-decoration: underline;
+        }
+        .toggle-author-info:hover {
+            color: #1e3a8a;
+        }
+        .count-badge {
+            font-size: 0.7rem;
+            color: #6b7280;
+            margin-left: 4px;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-100 font-sans relative">
+    <div class="container mx-auto p-8">
+        <h1 class="text-3xl font-bold text-center text-blue-500 mb-2">
+            Nitrogen-rich Energetic Materials Information Database
+        </h1>
+        <p class="text-center text-gray-500 text-sm mb-4">Nemesis</p>
+
+        <div class="flex justify-center">
+            <button class="toggle-author-info" onclick="toggleAuthorInfo()">
+                <i class="fa-solid fa-info-circle mr-1"></i>
+                Show Author Information
+            </button>
+        </div>
+        <div class="author-info" id="authorInfo">
+            Developed by Laboratory of High Pressure Physics and Material Science, Qufu Normal University (Guanghui Zhang, Yuqiu Zhang, Wencai Yi)<br>
+            Contact: <a href="mailto:yi.wencai@163.com">yi.wencai@163.com</a>
+        </div>
+
+        <!-- Search Box -->
+        <div class="search-container max-w-2xl mx-auto mt-6 mb-6">
+            <input type="text" id="search-box" placeholder="Search by chemical formula..." 
+                   oninput="renderTable()"
+                   class="w-full p-3 border border-blue-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring focus:ring-blue-200 text-lg">
+        </div>
+
+        <table id="data-table" class="w-full bg-white rounded-lg shadow-md overflow-hidden mb-8">
+            <thead class="bg-blue-500 text-white">
+                <tr>
+                    <th onclick="sortBy('id')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">ID</th>
+                    <th onclick="sortBy('formula')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">Formula</th>
+                    <th onclick="sortBy('mass_density')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">
+                        <span id="th-mass_density">Mass Density (g/cm³)</span>
+                    </th>
+                    <th onclick="sortBy('N_concentration')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">
+                        <span id="th-N_concentration">N Concentration (%)</span>
+                    </th>
+                    <th onclick="sortBy('E_d')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">
+                        <span id="th-E_d">E<sub>d</sub> (kJ/g)</span>
+                    </th>
+                    <th onclick="sortBy('V_d')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">
+                        <span id="th-V_d">V<sub>d</sub> (km/s)</span>
+                    </th>
+                    <th onclick="sortBy('P_d')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">
+                        <span id="th-P_d">P<sub>d</sub> (GPa)</span>
+                    </th>
+                    <th onclick="sortBy('Oxygen_balance')" class="p-4 font-bold text-left cursor-pointer hover:bg-blue-600">
+                        <span id="th-Oxygen_balance">Oxygen Balance (%)</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Data will be inserted here -->
+            </tbody>
+        </table>
+
+        <!-- Pagination Controls -->
+        <div class="pagination flex justify-center gap-4 mb-8">
+            <button onclick="changePage('prev')" id="prev-btn"
+                    class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-md animate-hover">
+                <i class="fa-solid fa-arrow-left mr-2"></i> Previous
+            </button>
+            <span id="page-number" class="flex items-center font-medium text-blue-500"></span>
+            <button onclick="changePage('next')" id="next-btn"
+                    class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-md animate-hover">
+                Next <i class="fa-solid fa-arrow-right ml-2"></i>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // ⚠️ 重要配置：N-rich 和 CHON 的分界线
+        // ID <= N_RICH_MAX_ID 使用 N-rich INCAR
+        // ID > N_RICH_MAX_ID 使用 CHON INCAR
+        // ============================================================
+        const N_RICH_MAX_ID = 105;
+
+        function getSource(id) {
+            const idNum = parseInt(id);
+            return idNum <= N_RICH_MAX_ID ? 'n' : 'chon';
+        }
+
+        function toSubscript(text) {
+            const map = { '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉' };
+            return text.replace(/\d/g, d => map[d] || d);
+        }
+
+        function formatNumber(v) {
+            if (v === undefined || v === null || isNaN(v)) return 'N/A';
+            return parseFloat(v).toFixed(3);
+        }
+
+        function formatOxygenBalance(v) {
+            if (v === undefined || v === null || isNaN(v)) return '-';
+            return parseFloat(v).toFixed(3);
+        }
+
+        let sortColumn = null;
+        let sortDirection = 'desc';
+        let data = {};
+        let currentPage = 1;
+        const rowsPerPage = 20;
+
+        // Fetch the JSON data
+        fetch('db.json')
+           .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return response.json();
+            })
+           .then(jsonData => {
+                data = jsonData;
+                renderTable();
+            })
+           .catch(error => {
+                console.error('Error loading JSON data:', error);
+                alert('Failed to load data. Please check the console for more details.');
+            });
+
+        function sortBy(column) {
+            if (sortColumn === column) {
+                sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortColumn = column;
+                sortDirection = 'desc';
+            }
+            renderTable();
+        }
+
+        function renderTable() {
+            const tableBody = document.querySelector('#data-table tbody');
+            tableBody.innerHTML = '';
+
+            const searchQuery = document.getElementById('search-box').value.toLowerCase();
+            
+            let filteredData = Object.entries(data).filter(([entryId, entry]) => {
+                return entry.formula.toLowerCase().includes(searchQuery);
+            });
+
+            function getColumnDisplayName(col) {
+                const names = {
+                    mass_density: 'Mass Density (g/cm³)',
+                    N_concentration: 'N Concentration (%)',
+                    E_d: 'E<sub>d</sub> (kJ/g)',
+                    V_d: 'V<sub>d</sub> (km/s)',
+                    P_d: 'P<sub>d</sub> (GPa)',
+                    Oxygen_balance: 'Oxygen Balance (%)'
+                };
+                return names[col] || col;
+            }
+
+            if (sortColumn) {
+                filteredData.sort((a, b) => {
+                    let aVal = sortColumn === 'id' ? parseInt(a[0]) : a[1][sortColumn];
+                    let bVal = sortColumn === 'id' ? parseInt(b[0]) : b[1][sortColumn];
+                    aVal = (aVal === undefined || aVal === null) ? -Infinity : aVal;
+                    bVal = (bVal === undefined || bVal === null) ? -Infinity : bVal;
+                    if (typeof aVal === 'number' && typeof bVal === 'number') {
+                        return sortDirection === 'asc' ? aVal - bVal : bVal - aVal;
+                    }
+                    return sortDirection === 'asc' ? String(aVal).localeCompare(String(bVal)) : String(bVal).localeCompare(String(aVal));
+                });
+            }
+
+            const startIndex = (currentPage - 1) * rowsPerPage;
+            const endIndex = currentPage * rowsPerPage;
+            const paginatedData = filteredData.slice(startIndex, endIndex);
+
+            paginatedData.forEach(([entryId, entry]) => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="p-4 border-b border-gray-200">${entryId}</td>
+                    <td class="p-4 border-b border-gray-200">${toSubscript(entry.formula)}</td>
+                    <td class="p-4 border-b border-gray-200">${formatNumber(entry.mass_density)}</td>
+                    <td class="p-4 border-b border-gray-200">${formatNumber(entry.N_concentration)}</td>
+                    <td class="p-4 border-b border-gray-200">${formatNumber(entry.E_d)}</td>
+                    <td class="p-4 border-b border-gray-200">${formatNumber(entry.V_d)}</td>
+                    <td class="p-4 border-b border-gray-200">${formatNumber(entry.P_d)}</td>
+                    <td class="p-4 border-b border-gray-200">${formatOxygenBalance(entry.Oxygen_balance)}</td>
+                `;
+                row.addEventListener('click', () => showDetailsInNewPage(entryId));
+                tableBody.appendChild(row);
+            });
+
+            updatePagination(filteredData.length);
+            updateSortArrows();
+        }
+
+        function changePage(direction) {
+            const searchQuery = document.getElementById('search-box').value.toLowerCase();
+            const filteredData = Object.entries(data).filter(([entryId, entry]) => {
+                return entry.formula.toLowerCase().includes(searchQuery);
+            });
+            const totalRows = filteredData.length;
+            const totalPages = Math.ceil(totalRows / rowsPerPage);
+
+            if (direction === 'prev' && currentPage > 1) {
+                currentPage--;
+            } else if (direction === 'next' && currentPage < totalPages) {
+                currentPage++;
+            }
+            renderTable();
+        }
+
+        function updatePagination(totalRows) {
+            const totalPages = Math.ceil(totalRows / rowsPerPage);
+            document.getElementById('page-number').textContent = 
+                `Page ${currentPage} of ${totalPages || 1}`;
+        }
+
+        function showDetailsInNewPage(entryId) {
+            window.open(`detail.html?id=${entryId}`, '_blank');
+        }
+
+        function updateSortArrows() {
+            const headers = ['mass_density', 'N_concentration', 'E_d', 'V_d', 'P_d', 'Oxygen_balance'];
+            headers.forEach(h => {
+                const span = document.getElementById('th-' + h);
+                if (span) {
+                    const names = {
+                        mass_density: 'Mass Density (g/cm³)',
+                        N_concentration: 'N Concentration (%)',
+                        E_d: 'E<sub>d</sub> (kJ/g)',
+                        V_d: 'V<sub>d</sub> (km/s)',
+                        P_d: 'P<sub>d</sub> (GPa)',
+                        Oxygen_balance: 'Oxygen Balance (%)'
+                    };
+                    span.innerHTML = names[h] + (sortColumn === h ? (sortDirection === 'asc' ? ' ↑' : ' ↓') : '');
+                }
+            });
+        }
+
+        function toggleAuthorInfo() {
+            const authorInfo = document.getElementById('authorInfo');
+            const button = document.querySelector('.toggle-author-info');
+            if (authorInfo.style.maxHeight === '0px' || authorInfo.style.maxHeight === '') {
+                authorInfo.style.maxHeight = authorInfo.scrollHeight + 'px';
+                button.innerHTML = '<i class="fa-solid fa-info-circle mr-1"></i> Hide Author Information';
+            } else {
+                authorInfo.style.maxHeight = '0px';
+                button.innerHTML = '<i class="fa-solid fa-info-circle mr-1"></i> Show Author Information';
+            }
+        }
+    </script>
+</body>
+
+</html>
